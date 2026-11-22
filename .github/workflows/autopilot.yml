@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: "30 2 * * *"    # 08:00 IST  Short
     - cron: "30 7 * * *"    # 13:00 IST  Short
-    - cron: "30 11 * * *"   # 17:00 IST  Practice Set (long)
+    - cron: "30 11 * * *"   # 17:00 IST  Mock Test (real exam pattern)
     - cron: "30 13 * * *"   # 19:00 IST  Short
     - cron: "30 18 * * *"   # 00:00 IST  Insights (teacher tracking + self-upgrade)
   workflow_dispatch:
