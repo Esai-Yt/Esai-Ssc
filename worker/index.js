@@ -4,7 +4,7 @@
  *  Nightly cron  : (every 30 min, 1-4 AM IST) researches SSC syllabus topics, writes PYQ-style MCQs,
  *                  cross-checks every answer with two other AI models,
  *                  stores only verified, never-seen questions in D1.
- *  POST /next    : reserve N fresh verified questions for a video.
+ *  POST /next    : reserve N fresh verified questions, or an exact per-subject plan (mock tests).
  *  POST /used    : mark questions as published (never repeated).
  *  POST /release : give back reserved questions if a video failed.
  *  POST /ingest  : extract MCQs from book/PDF text the repo sends.
@@ -180,25 +180,39 @@ async function research(env, topics = TOPICS_PER_RUN) {
 }
 
 // ---------------- question supply ----------------
-async function next(env, n) {
+async function next(env, n, plan = null) {
   const fx = (await focus(env)).exam;
   // release stale reservations (older than 6 h) from crashed runs
   await env.DB.prepare("UPDATE questions SET used_in=NULL, used_at=NULL WHERE used_in LIKE 'reserved:%' AND used_at < datetime('now','-6 hours')").run();
-  const subjects = Object.keys(SYLLABUS);
   const picked = [];
-  // balanced pick: round-robin over subjects, random inside each
-  for (let round = 0; picked.length < n && round < n; round++) {
-    for (const s of subjects) {
-      if (picked.length >= n) break;
-      const q = await env.DB.prepare(
-        `SELECT * FROM questions WHERE verified=1 AND used_in IS NULL AND subject=? ${picked.length ? `AND id NOT IN (${picked.map(() => "?").join(",")})` : ""} ORDER BY (exam = ?) DESC, random() LIMIT 1`
-      ).bind(s, ...picked.map((p) => p.id), fx).first();
-      if (q) picked.push(q);
+  const pick = async (subject, count) => {
+    const rows = (await env.DB.prepare(
+      "SELECT * FROM questions WHERE verified=1 AND used_in IS NULL AND subject=? ORDER BY (exam = ?) DESC, random() LIMIT ?"
+    ).bind(subject, fx, count).all()).results;
+    picked.push(...rows);
+    return rows.length;
+  };
+  if (Array.isArray(plan) && plan.length) {
+    // exam-pattern mock: exact count per section, all-or-nothing
+    for (const sec of plan) {
+      if ((await pick(String(sec.subject), Number(sec.count) || 0)) < Number(sec.count)) return [];
+    }
+  } else {
+    // balanced pick: round-robin over subjects, random inside each
+    const subjects = Object.keys(SYLLABUS);
+    for (let round = 0; picked.length < n && round < n; round++) {
+      for (const s of subjects) {
+        if (picked.length >= n) break;
+        const q = await env.DB.prepare(
+          `SELECT * FROM questions WHERE verified=1 AND used_in IS NULL AND subject=? ${picked.length ? `AND id NOT IN (${picked.map(() => "?").join(",")})` : ""} ORDER BY (exam = ?) DESC, random() LIMIT 1`
+        ).bind(s, ...picked.map((p) => p.id), fx).first();
+        if (q) picked.push(q);
+      }
     }
   }
   if (!picked.length) return [];
   const token = "reserved:" + crypto.randomUUID().slice(0, 8);
-  for (const q of picked) await env.DB.prepare("UPDATE questions SET used_in=?, used_at=datetime('now') WHERE id=?").bind(token, q.id).run();
+  await env.DB.batch(picked.map((q) => env.DB.prepare("UPDATE questions SET used_in=?, used_at=datetime('now') WHERE id=?").bind(token, q.id)));
   return picked.map((q) => ({ ...q, options: JSON.parse(q.options), reservation: token }));
 }
 
@@ -234,7 +248,7 @@ export default {
       if (req.method !== "POST") return json({ error: "not found" }, 404);
       const body = await req.json().catch(() => ({}));
       switch (pathname) {
-        case "/next": return json({ questions: await next(env, Math.min(Number(body.n) || 1, 30)) });
+        case "/next": return json({ questions: await next(env, Math.min(Number(body.n) || 1, 120), body.plan) });
         case "/used":
           for (const id of body.ids || []) await env.DB.prepare("UPDATE questions SET used_in=?, used_at=datetime('now') WHERE id=?").bind(String(body.video || "published"), id).run();
           return json({ ok: true });

@@ -19,12 +19,42 @@ short:
          "SSC Reasoning", "SSC PYQ", "Daily Quiz", "एसएससी", "Shorts"]
 
 long:
-  questions: 15         # questions per practice set
-  think_seconds: 8
+  # Daily long video = a real exam-pattern mock test (same sections, same question count, same order).
+  # Exams rotate; the nearest upcoming exam comes up every other day.
+  # If the bank can't fill a full mock yet, the same pattern runs at half / quarter length (mini mock).
   privacy: "public"
-  tags: ["SSC", "SSC CGL", "SSC CHSL", "SSC MTS", "SSC GD", "SSC Practice Set", "SSC Mock Test",
-         "SSC PYQ", "SSC GK", "SSC Maths", "SSC Reasoning", "SSC English", "SSC Important Questions",
-         "एसएससी प्रैक्टिस सेट", "एसएससी"]
+  think_seconds:        # on-screen timer per question (viewers can pause for more time)
+    Maths: 20
+    Reasoning: 15
+    English: 10
+    GK: 8
+  reveal_seconds: 5     # answer + short explanation shown after the timer
+  tags: ["SSC", "SSC CGL", "SSC CHSL", "SSC MTS", "SSC GD", "SSC Mock Test", "SSC Full Mock Test",
+         "SSC Practice Set", "SSC PYQ", "SSC GK", "SSC Maths", "SSC Reasoning", "SSC English",
+         "SSC Important Questions", "एसएससी मॉक टेस्ट", "एसएससी प्रैक्टिस सेट", "एसएससी"]
+
+# Official Tier-I / CBT patterns: sections in exam order with question counts.
+mocks:
+  SSC CHSL:
+    label: "CHSL Tier-1"
+    minutes: 60
+    marking: "+2 / -0.5"
+    sections: [[English, 25], [Reasoning, 25], [Maths, 25], [GK, 25]]
+  SSC CGL:
+    label: "CGL Tier-1"
+    minutes: 60
+    marking: "+2 / -0.5"
+    sections: [[Reasoning, 25], [GK, 25], [Maths, 25], [English, 25]]
+  SSC MTS:
+    label: "MTS"
+    minutes: 90
+    marking: "Session-2: +1 / -0.25"
+    sections: [[Maths, 20], [Reasoning, 20], [GK, 25], [English, 25]]
+  SSC GD:
+    label: "GD Constable"
+    minutes: 60
+    marking: "+2 / -0.25"
+    sections: [[Reasoning, 20], [GK, 20], [Maths, 20], [English, 20]]
 
 youtube:
   category_id: "27"     # Education

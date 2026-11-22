@@ -57,6 +57,20 @@ def reserve(count: int) -> list[dict]:
     return qs
 
 
+def reserve_plan(plan: list[tuple[str, int]]) -> list[dict]:
+    """Exact questions per subject in the given order (exam-pattern mock). Empty list if the bank can't fill it."""
+    payload = {"n": sum(c for _, c in plan), "plan": [{"subject": s, "count": c} for s, c in plan]}
+    qs = _post("/next", payload, timeout=120).get("questions", [])
+    good = [q for q in qs if _valid(q)]
+    if len(good) < payload["n"]:
+        release(qs)
+        return []
+    order = {s: i for i, (s, _) in enumerate(plan)}
+    good.sort(key=lambda q: order.get(q["subject"], 99))  # keep exam section order
+    LOG.info("Reserved mock: %s", ", ".join(f"{s} {c}" for s, c in plan))
+    return good
+
+
 def mark_used(questions: list[dict], video_id: str) -> None:
     _post("/used", {"ids": [q["id"] for q in questions], "video": video_id})
 

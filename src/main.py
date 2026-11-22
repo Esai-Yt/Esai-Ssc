@@ -1,7 +1,7 @@
 """Autopilot entry point.
 
   python -m src.main short      # one-question Short (vertical)
-  python -m src.main long       # full practice set (horizontal)
+  python -m src.main long       # real exam-pattern mock test (horizontal)
   python -m src.main insights   # self-upgrade: send channel performance to research worker
   python -m src.main backup     # save the question bank into data/backup/
   python -m src.main stats      # print question-bank health
@@ -113,53 +113,99 @@ def make_short(work: Path, fx: dict, f: dict) -> tuple[Path, dict, list[dict], N
     return out, meta, qs, None
 
 
+def _pick_mock(f: dict) -> tuple[str, dict, list[dict], list[tuple[str, int]], bool]:
+    """Choose today's exam (nearest exam every other day, others in rotation) and reserve its questions.
+    Full-length mock when the bank allows it; otherwise the same pattern at half / quarter length (mini mock)."""
+    mocks = config.settings()["mocks"]
+    day = _state().get("long", 0)
+    others = [e for e in mocks if e != f.get("exam")]
+    exam = f.get("exam") if f.get("exam") in mocks and day % 2 == 0 else others[(day // 2) % len(others)]
+    for scale in (1, 0.5, 0.25):
+        for name in [exam] + [e for e in mocks if e != exam]:
+            pattern = mocks[name]
+            plan = [(sub, max(1, round(int(n) * scale))) for sub, n in pattern["sections"]]
+            qs = questions.reserve_plan(plan)
+            if qs:
+                return name, pattern, qs, plan, scale == 1
+    raise RuntimeError("Bank too small even for a mini mock. Research will refill tonight.")
+
+
+def _mock_question(q: dict, label: str, think: int, reveal: float, work: Path, tag: str, fx: dict) -> list[video.Segment]:
+    """Exam-style: question + options on screen with a running timer, then answer + short explanation."""
+    folder = work / f"{tag}_t"
+    folder.mkdir(exist_ok=True)
+    fps = 4
+    for fr in range(think * fps):
+        render.question_slide(q, "long", label, folder / f"{fr:04d}.jpg", remaining=think - fr / fps, total=think)
+    exp = speech.clean(q.get("explanation") or "")[:260]
+    ans = render.question_slide(q, "long", label, work / f"{tag}_a.jpg", reveal=True, explanation=exp)
+    return [video.Segment(frames=folder, frames_fps=fps, seconds=float(think), sfx=fx["pop"], fade_in=0.25),
+            video.Segment(image=ans, seconds=reveal, sfx=fx["correct"])]
+
+
 def make_long(work: Path, fx: dict, f: dict) -> tuple[Path, dict, list[dict], Path]:
     cfg = config.settings()["long"]
-    count = cfg["questions"]
-    qs = questions.reserve(count)
+    exam, pattern, qs, plan, full = _pick_mock(f)
+    count = len(qs)
     n = _state()["long"] + 1
-    title = f"{f['label']} प्रैक्टिस सेट #{n}"
-    sub = f"CGL • CHSL • MTS • GD | {count} महत्वपूर्ण प्रश्न"
-    days = f.get("daysLeft")
-    countdown_line = f"{f['label']} परीक्षा में अब सिर्फ {days} दिन बचे हैं, इसलिए आज का सेट उसी पैटर्न पर है। " if days and days > 0 else ""
+    label = pattern["label"]
+    kind_hi = "फुल मॉक टेस्ट" if full else "मिनी मॉक टेस्ट"
+    kind_en = "Full Mock Test" if full else "Mini Mock Test"
+    real_total = sum(int(c) for _, c in pattern["sections"])
+    minutes = round(pattern["minutes"] * count / real_total)
+    days = f.get("daysLeft") if f.get("exam") == exam else None
 
     segs: list[video.Segment] = []
-    intro = (f"नमस्ते दोस्तों! एग्जाम शक्ति के प्रैक्टिस सेट नंबर {n} में आपका स्वागत है। {countdown_line}"
-             f"आज हम {count} महत्वपूर्ण प्रश्न हल करेंगे। कॉपी पेन तैयार रखिए और हर प्रश्न का उत्तर टाइमर खत्म होने से पहले सोचिए।")
-    thumb = render.title_slide("long", title, sub, work / "title.jpg")
+    near = f"परीक्षा में सिर्फ {days} दिन बचे हैं, " if days and days > 0 else ""
+    sections_hi = ", ".join(f"{SUBJECT_HI.get(s, s)} के {c}" for s, c in plan)
+    intro = (f"नमस्ते दोस्तों! एग्जाम शक्ति में आपका स्वागत है। आज है {label} {kind_hi} नंबर {n}। {near}"
+             f"बिल्कुल असली परीक्षा के पैटर्न पर कुल {count} प्रश्न: {sections_hi}। "
+             f"समय {minutes} मिनट, मार्किंग {pattern['marking'].replace('/', 'और')}। "
+             "कॉपी पेन लेकर बैठिए, हर प्रश्न पर टाइमर चलेगा, ज़रूरत हो तो वीडियो रोककर हल करें। आपका टेस्ट शुरू होता है अब!")
+    cover = render.title_slide("long", f"{label} {kind_en} #{n}", f"{count} प्रश्न • {minutes} मिनट • असली परीक्षा पैटर्न", work / "title.jpg")
     wav, secs = _voice(intro, work, "intro")
-    segs.append(video.Segment(image=thumb, audio=wav, seconds=secs, sfx=fx["riser"], fade_in=0.6, zoom=True))
+    segs.append(video.Segment(image=cover, audio=wav, seconds=secs, sfx=fx["riser"], fade_in=0.6, zoom=True))
 
-    chapters, t = ["0:00 परिचय"], sum(s.seconds for s in segs)
-    for i, q in enumerate(qs, 1):
-        chapters.append(f"{_stamp(t)} प्रश्न {i} - {SUBJECT_HI.get(q.get('subject'), q.get('subject', ''))}")
-        qsegs = _question_segments(q, "long", f"प्रश्न {i}/{count}", i, cfg["think_seconds"], work, f"q{i:02d}", fx)
-        segs += qsegs
-        t += sum(s.seconds for s in qsegs)
+    chapters, t, i = ["0:00 परिचय और पैटर्न"], sum(s.seconds for s in segs), 0
+    for subject, c in plan:
+        name = SUBJECT_HI.get(subject, subject)
+        chapters.append(f"{_stamp(t)} {name} ({c} प्रश्न)")
+        card = render.title_slide("long", f"सेक्शन: {name}", f"{c} प्रश्न • {label}", work / f"sec_{subject}.jpg")
+        wav, secs = _voice(f"अब शुरू करते हैं {name} सेक्शन, {c} प्रश्न।", work, f"sec_{subject}")
+        segs.append(video.Segment(image=card, audio=wav, seconds=secs, sfx=fx["riser"], fade_in=0.4, zoom=True))
+        t += secs
+        think = int(cfg["think_seconds"].get(subject, 10))
+        for q in [q for q in qs if q["subject"] == subject]:
+            i += 1
+            qsegs = _mock_question(q, f"{label} • Q {i}/{count}", think, float(cfg["reveal_seconds"]), work, f"q{i:03d}", fx)
+            segs += qsegs
+            t += sum(s.seconds for s in qsegs)
 
-    outro_text = (f"शाबाश! आपने {count} में से कितने सही किए? अपना स्कोर कमेंट में ज़रूर लिखिए। "
-                  "रोज़ नए प्रैक्टिस सेट के लिए चैनल को सब्सक्राइब करें और बेल आइकन दबाएँ।")
-    end = render.title_slide("long", "आपका स्कोर कितना रहा?", "कमेंट में लिखें • सब्सक्राइब करें 🔔", work / "end.jpg")
-    chapters.append(f"{_stamp(t)} स्कोर और अगला सेट")
+    outro_text = (f"शाबाश, टेस्ट पूरा हुआ! {pattern['marking'].replace('/', 'और')} की मार्किंग से अपना स्कोर निकालिए "
+                  "और कमेंट में ज़रूर लिखिए। पूरी आंसर की डिस्क्रिप्शन में है। रोज़ नए मॉक टेस्ट के लिए सब्सक्राइब करें।")
+    end = render.title_slide("long", "आपका स्कोर कितना रहा?", f"मार्किंग {pattern['marking']} • कमेंट करें 🔔", work / "end.jpg")
+    chapters.append(f"{_stamp(t)} स्कोर निकालें")
     wav, secs = _voice(outro_text, work, "outro")
     segs.append(video.Segment(image=end, audio=wav, seconds=secs + 1.5, sfx=fx["riser"], fade_in=0.4, zoom=True))
 
     out = video.build(segs, work / "long.mp4", work, render.SIZES["long"], fx["music"])
-    subjects = list(dict.fromkeys(SUBJECT_HI.get(q.get("subject"), q.get("subject", "")) for q in qs))
-    cover = render.thumbnail(f["label"], n, count, days, subjects, work / "thumbnail.jpg")
-    answers = "\n".join(f"Q{i}. ({'ABCD'[q['answer']]}) {q['options'][q['answer']]}" for i, q in enumerate(qs, 1))
+    subjects = [SUBJECT_HI.get(s, s) for s, _ in plan]
+    hook = ("FULL MOCK", "{count} प्रश्न") if full else ("MINI MOCK", "{count} प्रश्न")
+    thumb = render.thumbnail(label, n, count, days, subjects, work / "thumbnail.jpg", hook=hook, ribbon="असली परीक्षा पैटर्न")
+    answers = "\n".join(f"Q{k}. ({'ABCD'[q['answer']]}) {q['options'][q['answer']]}" for k, q in enumerate(qs, 1))
     meta = {
-        "title": f"{f['label']} Practice Set #{n} | {count} Most Important Questions | SSC CGL CHSL MTS GD",
+        "title": f"{label} {kind_en} #{n} | {count} Questions | Real Exam Pattern | {exam} 2026",
         "description": (
-            f"{title}: SSC CGL, CHSL, MTS और GD के लिए {count} चुनिंदा प्रश्न (PYQ पैटर्न), "
-            "हर प्रश्न के साथ टाइमर और आसान व्याख्या।\n\n⏱ Chapters\n" + "\n".join(chapters) +
-            f"\n\n✅ Answer Key\n{answers}\n\nअपना स्कोर कमेंट करें! 🔔 रोज़ नया प्रैक्टिस सेट।" + _seo(f)
+            f"{label} {kind_hi} #{n}: असली परीक्षा पैटर्न पर {count} प्रश्न ({sections_hi}), "
+            f"समय {minutes} मिनट, मार्किंग {pattern['marking']}। हर प्रश्न पर टाइमर, उत्तर और छोटी व्याख्या।\n\n"
+            "⏱ Chapters\n" + "\n".join(chapters) +
+            f"\n\n✅ Answer Key\n{answers}\n\nअपना स्कोर कमेंट करें! 🔔 रोज़ नया मॉक टेस्ट।" + _seo({"label": label})
         ),
-        "tags": cfg["tags"] + [f["label"]],
+        "tags": cfg["tags"] + [exam, f"{label} Mock Test"],
         "privacy": cfg["privacy"],
-        "playlists": ["SSC Practice Sets | CGL CHSL MTS GD", f"{f['label']} Special Practice Sets"],
+        "playlists": ["SSC Mock Tests | Real Exam Pattern", f"{label} Mock Tests"],
     }
-    return out, meta, qs, cover
+    return out, meta, qs, thumb
 
 
 # ---------------- commands ----------------

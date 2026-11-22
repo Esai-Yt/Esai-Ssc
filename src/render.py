@@ -235,7 +235,8 @@ def _stroke_text(d: ImageDraw.ImageDraw, xy, text: str, f, fill, stroke=(0, 0, 0
     d.text(xy, text, font=f, fill=fill, stroke_width=sw, stroke_fill=stroke, anchor=anchor)
 
 
-def thumbnail(label: str, set_no: int, count: int, days_left: int | None, subjects: list[str], out: Path) -> Path:
+def thumbnail(label: str, set_no: int, count: int, days_left: int | None, subjects: list[str], out: Path, *,
+              hook: tuple[str, str] = ("{count} सबसे ज़रूरी", "प्रश्न"), ribbon: str = "PYQ पैटर्न + व्याख्या") -> Path:
     """Click-worthy 1280x720 YouTube thumbnail in the style SSC teachers use:
     huge high-contrast exam name, bold Hindi hook, urgency sticker, subject strip."""
     w, h = 1280, 720
@@ -257,12 +258,12 @@ def thumbnail(label: str, set_no: int, count: int, days_left: int | None, subjec
 
     # exam name, huge
     _stroke_text(d, (40, 95), f"SSC {label}", font(118), (255, 214, 0), sw=8)
-    _stroke_text(d, (44, 255), f"{count} सबसे ज़रूरी", font(84), WHITE, sw=7)
-    _stroke_text(d, (44, 365), "प्रश्न", font(84), WHITE, sw=7)
+    _stroke_text(d, (44, 255), hook[0].format(count=count), font(84), WHITE, sw=7)
+    _stroke_text(d, (44, 365), hook[1].format(count=count), font(84), WHITE, sw=7)
 
     # red ribbon: PYQ pattern
     d.rounded_rectangle((44, 485, 560, 565), radius=16, fill=(200, 30, 45))
-    d.text((302, 525), "PYQ पैटर्न + व्याख्या", font=font(44), fill=WHITE, anchor="mm")
+    d.text((302, 525), ribbon, font=font(44), fill=WHITE, anchor="mm")
 
     # urgency sticker
     if days_left and days_left > 0:

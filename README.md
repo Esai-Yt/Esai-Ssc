@@ -12,7 +12,7 @@ Research, scripting, Hindi voice, motion graphics, upload, playlists and reports
 | 01:00–04:00 | Research (Cloudflare) | Every 30 min: PYQ-pattern MCQs written, answers cross-checked by 2 more AI models, only verified & new ones saved |
 | 08:00 | Short | 1 question · options animate in · timer · answer + explanation |
 | 13:00 | Short | 〃 |
-| 17:00 | Practice Set | 15 questions, chapters, answer key, custom thumbnail |
+| 17:00 | Mock Test | Real exam pattern (CHSL/CGL 100 Q, MTS 90, GD 80), section-wise with timer, answer + explanation, chapters, answer key. Nearest exam every other day; mini mock (½ or ¼ length) while the bank is small |
 | 19:00 | Short | 〃 |
 
 Every result (or error) is sent to Telegram.
