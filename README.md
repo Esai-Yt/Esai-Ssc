@@ -1,4 +1,4 @@
-# Esai-Ssc · Exam Shakti Autopilot
+# Esai-Ssc · Exame Shakti Autopilot
 
 Fully automatic SSC (CGL · CHSL · MTS · GD) practice-question channel.
 Research, scripting, Hindi voice, motion graphics, upload, playlists and reports run on their own every day.

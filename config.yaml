@@ -2,7 +2,7 @@
 #  Esai-Ssc  |  SSC practice-set video autopilot - main settings
 # ---------------------------------------------------------------
 channel:
-  name: "Exam Shakti"
+  name: "Exame Shakti"
   language: "hi"
 
 ai:
