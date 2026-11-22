@@ -1,0 +1,22 @@
+name: Code check
+
+on:
+  push:
+    paths: ["src/**", "worker/**", "config.yaml", ".github/workflows/**"]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q pyflakes PyYAML
+      - name: Python lint
+        run: python -m pyflakes src
+      - name: Config valid
+        run: python -c "import yaml; yaml.safe_load(open('config.yaml'))"
+      - name: Worker syntax
+        run: cp worker/index.js /tmp/w.mjs && node --check /tmp/w.mjs

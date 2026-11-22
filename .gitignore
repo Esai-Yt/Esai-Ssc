@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+output/
+*.wav
+*.mp4
+!assets/voice/*.wav

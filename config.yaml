@@ -1,0 +1,55 @@
+# ---------------------------------------------------------------
+#  Esai-Ssc  |  SSC practice-set video autopilot - main settings
+# ---------------------------------------------------------------
+channel:
+  name: "Exam Shakti"
+  language: "hi"
+
+ai:
+  # Cloudflare Worker (Workers AI) that writes Hindi explanations
+  worker_url: "https://esai-ssc-ai.esai-ssc.workers.dev"
+
+exams: ["SSC CGL", "SSC CHSL", "SSC MTS", "SSC GD"]
+
+short:
+  questions: 1          # one question per Short
+  think_seconds: 5      # countdown before the answer
+  privacy: "public"     # public | unlisted | private
+  tags: ["SSC", "SSC CGL", "SSC CHSL", "SSC MTS", "SSC GD", "SSC Shorts", "SSC GK", "SSC Maths",
+         "SSC Reasoning", "SSC PYQ", "Daily Quiz", "एसएससी", "Shorts"]
+
+long:
+  questions: 15         # questions per practice set
+  think_seconds: 8
+  privacy: "public"
+  tags: ["SSC", "SSC CGL", "SSC CHSL", "SSC MTS", "SSC GD", "SSC Practice Set", "SSC Mock Test",
+         "SSC PYQ", "SSC GK", "SSC Maths", "SSC Reasoning", "SSC English", "SSC Important Questions",
+         "एसएससी प्रैक्टिस सेट", "एसएससी"]
+
+youtube:
+  category_id: "27"     # Education
+  made_for_kids: false
+
+tts:
+  model: "k2-fsa/OmniVoice"
+  num_step: 16          # 16 = faster on CPU, 32 = best quality
+  speed: 1.0
+  # Used only to create the channel voice the first time (then reused forever)
+  design_instruct: "male, middle-aged, moderate pitch"
+  design_seed: 7
+
+telegram:
+  chat_id: "8820031174"
+
+# Famous SSC teachers tracked every night: their latest video topics feed tomorrow's research.
+teachers:
+  - "Rakesh Yadav Readers Publication"
+  - "Abhinay Maths"
+  - "Gagan Pratap Maths"
+  - "Aditya Ranjan Maths"
+  - "Neetu Singh English"
+  - "Vikramjeet Sir Reasoning"
+  - "Piyush Varshney Reasoning"
+  - "Parmar SSC"
+  - "Aman Vashishth GS"
+  - "Pinnacle Publication"
