@@ -9,7 +9,7 @@ Research, scripting, Hindi voice, motion graphics, upload, playlists and reports
 |---|---|---|
 | 00:00 | Insights | Backup of the question bank, famous SSC teachers tracked, subject performance → research weights |
 | 00:30 | Ingest | New PYQ papers / answer keys / books in `data/sources/` turned into questions |
-| 01:00–04:00 | Research (Cloudflare) | Every 30 min: PYQ-pattern MCQs written, answers cross-checked by 2 more AI models, only verified & new ones saved |
+| 05:30–09:00 | Research (Cloudflare + free OpenRouter models) | Every 30 min, right after the daily free-AI reset: PYQ-pattern MCQs written, answers cross-checked by 2 more AI models, only verified & new ones saved |
 | 08:00 | Short | 1 question · options animate in · timer · answer + explanation |
 | 13:00 | Short | 〃 |
 | 17:00 | Mock Test | Real exam pattern (CHSL/CGL 100 Q, MTS 90, GD 80), section-wise with timer, answer + explanation, chapters, answer key. Nearest exam every other day; mini mock (½ or ¼ length) while the bank is small |

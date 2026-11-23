@@ -1,7 +1,7 @@
 /**
  * Esai-Ssc Research Worker (Cloudflare Workers AI + D1)
  * -----------------------------------------------------
- *  Nightly cron  : (every 30 min, 1-4 AM IST) researches SSC syllabus topics, writes PYQ-style MCQs,
+ *  Daily cron    : (every 30 min, 05:30-09:00 IST, just after the AI daily reset) researches SSC syllabus topics, writes PYQ-style MCQs,
  *                  cross-checks every answer with two other AI models,
  *                  stores only verified, never-seen questions in D1.
  *  POST /next    : reserve N fresh verified questions, or an exact per-subject plan (mock tests).
@@ -19,9 +19,26 @@
  *  All routes need header  x-key: <API_KEY secret>.
  */
 
-const GEN_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const CHECK_MODELS = ["@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b"];
-const TOPICS_PER_RUN = 2;   // cron fires every 30 min, 1-4 AM IST -> ~16 topics a night
+// Free LLM providers (OpenAI-compatible). A provider is used only when its key secret exists;
+// on any error / daily limit the next one is tried, and Cloudflare Workers AI is the last fallback.
+const PROVIDERS = [
+  { name: "groq", key: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1/chat/completions",
+    gen: ["llama-3.3-70b-versatile"], check: ["openai/gpt-oss-120b"] },
+  { name: "cerebras", key: "CEREBRAS_API_KEY", url: "https://api.cerebras.ai/v1/chat/completions",
+    gen: ["llama-3.3-70b"], check: ["gpt-oss-120b"] },
+  // OpenRouter free models (":free" = no credits needed, ~50 requests/day). Checked 2026-11-23 against
+  // https://openrouter.ai/api/v1/models - free model ids change, so each role tries a list in order.
+  { name: "openrouter", key: "OPENROUTER_API_KEY", url: "https://openrouter.ai/api/v1/chat/completions",
+    gen: ["google/gemma-4-31b-it:free", "nvidia/nemotron-3-ultra-550b-a55b:free"],
+    check: ["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-26b-a4b-it:free",
+      "nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "baidu/ernie-5.5-flash-preview:free"] },
+  { name: "mistral", key: "MISTRAL_API_KEY", url: "https://api.mistral.ai/v1/chat/completions",
+    gen: ["mistral-large-latest"], check: ["mistral-medium-latest"] },
+];
+const GEN_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";            // Cloudflare fallback writer
+const CHECK_MODELS = ["@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b"];  // Cloudflare checkers
+const TOPICS_PER_RUN = 2;         // Cloudflare only: cron every 30 min, 05:30-09:00 IST (right after the daily AI reset at 00:00 UTC)
+const TOPICS_WITH_FREE_APIS = 3;  // with free API keys: 8 runs x 3 topics fits OpenRouter's ~50 free requests/day
 const QS_PER_TOPIC = 8;
 
 // SSC CGL / CHSL / MTS / GD common syllabus, rotated night by night.
@@ -104,6 +121,33 @@ async function run(env, model, messages, max_tokens = 2500) {
   return aiText(await env.AI.run(model, { messages, max_tokens }));
 }
 
+async function callProvider(env, p, model, messages, max_tokens) {
+  const r = await fetch(p.url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${env[p.key]}` },
+    body: JSON.stringify({ model, messages, max_tokens, temperature: 0.4 }),
+  });
+  if (!r.ok) throw new Error(`${p.name}/${model} ${r.status} ${(await r.text()).slice(0, 120)}`);
+  const text = (await r.json())?.choices?.[0]?.message?.content || "";
+  if (!text.trim()) throw new Error(`${p.name}/${model} empty`);
+  return text;
+}
+
+// Try each free provider/model in order (role "gen" or "check"); returns {text, by} or null.
+// `skip` = models already used for this question set, so two checkers stay independent.
+// Failures are kept in env.__errs so the research report shows why a provider was skipped.
+async function external(env, role, messages, max_tokens, skip = []) {
+  for (const p of PROVIDERS) {
+    if (!env[p.key]) continue;
+    for (const model of p[role]) {
+      if (skip.includes(model)) continue;
+      try { return { text: await callProvider(env, p, model, messages, max_tokens), by: model }; }
+      catch (e) { (env.__errs ||= []).push(String(e).slice(0, 160)); console.log("provider failed", String(e)); }
+    }
+  }
+  return null;
+}
+
 // ---------------- research ----------------
 async function generate(env, subject, topic, extraText = "", focusExam = "") {
   const lang = subject === "English" ? "English" : "Hindi (Devanagari)";
@@ -114,18 +158,39 @@ async function generate(env, subject, topic, extraText = "", focusExam = "") {
     : `Topic: ${subject} - ${topic}. Use the most frequently asked facts/concepts from SSC previous year papers (PYQ) on this topic. Follow the question standard taught by: ${style}. Mix about half real-PYQ-pattern facts and half the best practice questions those teachers/books are known for. Mix easy, medium and tricky-but-fair levels.\n`;
   const fx = focusExam ? `Main focus exam right now: ${focusExam} - match its exact level and pattern, and set "exam" to "${focusExam}" for most questions.\n` : "";
   const prompt = `${src}${fx}Write ${QS_PER_TOPIC} MCQs in ${lang}. Maths/Reasoning must have a single exact numeric/logical answer.\nReturn a JSON array; each item: {"question": str, "options": [4 str], "answer": index 0-3, "explanation": "1-2 line reason in ${lang}", "exam": one of ${JSON.stringify(EXAMS)}}. No year claims, no "all of the above".`;
-  const items = parseJSON(await run(env, GEN_MODEL, [{ role: "system", content: sys }, { role: "user", content: prompt }])) || [];
-  return items.filter(valid);
+  const messages = [{ role: "system", content: sys }, { role: "user", content: prompt }];
+  const ext = await external(env, "gen", messages, 3000);
+  const text = ext ? ext.text : await run(env, GEN_MODEL, messages);
+  const items = (parseJSON(text) || []).filter(valid);
+  items.by = ext ? ext.by : "cloudflare";
+  return items;
 }
 
 async function crossCheck(env, qs) {
   if (!qs.length) return [];
   const list = qs.map((q, i) => `${i + 1}) ${q.question}\nA) ${q.options[0]} B) ${q.options[1]} C) ${q.options[2]} D) ${q.options[3]}`).join("\n\n");
   const ask = [{ role: "user", content: `Solve each MCQ carefully (SSC exam level). Reply ONLY a JSON array of ${qs.length} letters in order, e.g. ["A","C"]. Use "X" if a question is wrong/ambiguous.\n\n${list}` }];
-  const results = await Promise.all(CHECK_MODELS.map(async (m) => {
-    try { return parseJSON(await run(env, m, ask, 4000)) || []; } catch { return []; }
-  }));
-  return qs.filter((q, i) => results.every((r) => String(r[i] || "").trim().toUpperCase() === "ABCD"[q.answer]));
+  // Two independent solvers must both agree with the key. Order: one free external model (not the
+  // writer), Cloudflare checkers, then another external model when Cloudflare's daily limit is used up.
+  const answers = [];
+  const used = [qs.by];
+  const tryExternal = async () => {
+    const r = await external(env, "check", ask, 4000, used);
+    if (!r) return false;
+    used.push(r.by);
+    const a = parseJSON(r.text);
+    if (Array.isArray(a) && a.length === qs.length) answers.push(a);
+    return true;
+  };
+  await tryExternal();
+  for (const m of CHECK_MODELS) {
+    if (answers.length >= 2) break;
+    try { const a = parseJSON(await run(env, m, ask, 4000)); if (Array.isArray(a) && a.length === qs.length) answers.push(a); }
+    catch (e) { (env.__errs ||= []).push(String(e).slice(0, 160)); }
+  }
+  while (answers.length < 2 && (await tryExternal())) { /* next free model */ }
+  if (answers.length < 2) return [];  // never store a question only one solver checked
+  return qs.filter((q, i) => answers.slice(0, 2).every((r) => String(r[i] || "").trim().toUpperCase() === "ABCD"[q.answer]));
 }
 
 async function store(env, qs, subject, topic, source) {
@@ -140,7 +205,19 @@ async function store(env, qs, subject, topic, source) {
   return added;
 }
 
-async function research(env, topics = TOPICS_PER_RUN) {
+// Teacher video title -> clean syllabus topic, or null for news / strategy / clickbait videos.
+const NOT_SYLLABUS = /leak|hack|news|result|admit|vacancy|notification|cut ?off|salary|form|exam date|strategy|motivation|live class|announcement|server|answer key|syllabus|kaise|how to|biography|scam|paper analysis|normali[sz]/i;
+function cleanTrend(t) {
+  if (!t || !t.title) return null;
+  const title = t.title.replace(/[#@]\S+/g, " ").replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, " ")
+    .replace(/\b(by|sir|ma'?am)\b.*$/i, " ").replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+  if (title.length < 4 || NOT_SYLLABUS.test(t.title)) return null;
+  return { ...t, title: title.slice(0, 90) };
+}
+
+async function research(env, topics = 0) {
+  // free external writers take the load off Cloudflare's daily AI limit, so more topics per run
+  topics = topics || (PROVIDERS.some((p) => env[p.key]) ? TOPICS_WITH_FREE_APIS : TOPICS_PER_RUN);
   const flat = Object.entries(SYLLABUS).flatMap(([s, ts]) => ts.map((t) => [s, t]));
   // interleave subjects so each night covers GK, Maths, Reasoning, English
   const order = [];
@@ -155,8 +232,10 @@ async function research(env, topics = TOPICS_PER_RUN) {
   const f = await focus(env);
   // first slot of each run follows what famous SSC teachers just taught (from nightly tracking)
   const trends = JSON.parse((await env.DB.prepare("SELECT v FROM meta WHERE k='trends'").first())?.v || "[]");
-  const trend = trends.shift();
-  if (trend) await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('trends', ?)").bind(JSON.stringify(trends)).run();
+  // teacher titles are often news/clickbait ("server hack", "result", "#shorts"): keep only syllabus topics
+  let trend = null;
+  while (trends.length && !trend) trend = cleanTrend(trends.shift());
+  if (trend || trends.length === 0) await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('trends', ?)").bind(JSON.stringify(trends)).run();
   for (let i = 0; i < topics; i++) {
     let [subject, topic] = order[(cur + i) % order.length];
     if (i === 0 && trend) {
@@ -165,13 +244,16 @@ async function research(env, topics = TOPICS_PER_RUN) {
         : /reason|रीज़निंग|रीजनिंग|coding|series|analogy/i.test(trend.title + trend.teacher) ? "Reasoning"
         : /english|vocab|grammar|idiom|synonym/i.test(trend.title + trend.teacher) ? "English" : "GK";
     }
+    env.__errs = [];
     try {
       const drafted = await generate(env, subject, topic, "", f.exam);
       const ok = await crossCheck(env, drafted);
       const added = await store(env, ok, subject, topic, "ai-research");
-      report.push({ subject, topic, drafted: drafted.length, verified: ok.length, added });
+      report.push({ subject, topic, by: drafted.by, drafted: drafted.length, verified: ok.length, added,
+        ...(env.__errs?.length ? { notes: [...new Set(env.__errs)].slice(0, 4) } : {}) });
     } catch (e) {
-      report.push({ subject, topic, error: String(e).slice(0, 200) });
+      report.push({ subject, topic, error: String(e).slice(0, 200),
+        ...(env.__errs?.length ? { notes: [...new Set(env.__errs)].slice(0, 4) } : {}) });
     }
   }
   await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('cursor', ?)").bind(String((cur + topics) % order.length)).run();
