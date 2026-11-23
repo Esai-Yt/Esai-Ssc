@@ -1,10 +1,12 @@
 """YouTube upload with OAuth refresh token (secrets: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN)."""
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
 from . import config, log
@@ -90,9 +92,16 @@ def add_to_playlist(video_id: str, title: str, description: str, cache: dict) ->
             }).execute()["id"]
             LOG.info("Created playlist: %s", title)
         cache[title] = pid
-        yt.playlistItems().insert(part="snippet", body={
-            "snippet": {"playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": video_id}},
-        }).execute()
+        body = {"snippet": {"playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": video_id}}}
+        for attempt in range(4):
+            try:
+                yt.playlistItems().insert(part="snippet", body=body).execute()
+                break
+            except HttpError as e:
+                # 409 = new playlist / fresh upload not ready on YouTube's side yet: wait and retry
+                if e.resp.status != 409 or attempt == 3:
+                    raise
+                time.sleep(15 * (attempt + 1))
         LOG.info("Added to playlist: %s", title)
     except Exception as e:  # noqa: BLE001
         LOG.warning("Playlist step skipped (%s): %s", title, e)
