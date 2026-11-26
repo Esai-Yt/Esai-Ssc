@@ -109,7 +109,7 @@ def main() -> None:
     DONE.parent.mkdir(parents=True, exist_ok=True)
     DONE.write_text(json.dumps(done, ensure_ascii=False, indent=1), encoding="utf-8")
     if total:
-        telegram.notify(f"📥 Sources ingested: {total} new verified questions added to the bank")
+        telegram.notify(telegram.card("📥", "Sources ingest ho gaye", [("Naye verified questions", total)]))
     LOG.info("Ingest finished: %d new questions", total)
 
 

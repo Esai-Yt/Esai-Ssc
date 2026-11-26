@@ -228,11 +228,14 @@ def produce(kind: str) -> None:
             youtube.add_to_playlist(vid, name, "रोज़ नए SSC प्रैक्टिस प्रश्न - CGL, CHSL, MTS, GD", playlists)
         _save_state(s)
         left = questions.stats().get("fresh")
-        telegram.notify(f"✅ {kind.upper()} uploaded\n{meta['title']}\nhttps://youtu.be/{vid}\n📚 Bank: {left} fresh questions")
+        telegram.notify(telegram.card("✅", f"{kind.upper()} upload ho gaya",
+                                      [("Title", meta["title"]), ("Bank", f"{left} fresh questions")],
+                                      link=f"https://youtu.be/{vid}"))
     except Exception as e:
         questions.release(qs)
         LOG.error("Run failed: %s", traceback.format_exc())
-        telegram.notify(f"❌ {kind.upper()} failed: {str(e)[:500]}")
+        telegram.notify(telegram.card("❌", f"{kind.upper()} fail hua", [("Error", str(e)[:500])],
+                                      note="Questions wapas bank me release kar diye gaye."))
         raise
 
 
@@ -268,16 +271,16 @@ def insights() -> None:
                 totals.setdefault(subj, []).append(v["views"])
     if not totals:
         LOG.info("Not enough view data for weights yet")
-        telegram.notify(f"📡 Teacher tracking: {len(trends)} new topics sent to research")
+        telegram.notify(telegram.card("📡", "Teacher tracking", [("Naye topics research ko", len(trends))]))
         return
     avg = {s: sum(v) / len(v) for s, v in totals.items()}
     overall = sum(avg.values()) / len(avg) or 1
     weights = {s: round(max(0.5, min(2.0, a / overall)), 2) for s, a in avg.items()}
     questions._post("/weights", {"weights": weights})
     bank = questions.stats()
-    telegram.notify("📈 Daily insights\n" + "\n".join(f"{s}: avg {int(avg[s])} views → weight {w}" for s, w in weights.items())
-                    + f"\n📡 Teacher topics tracked: {len(trends)}"
-                    + f"\n📚 Bank: {bank.get('fresh')} fresh / {bank.get('published')} published")
+    rows = [(s, f"avg {int(avg[s])} views → weight {w}") for s, w in weights.items()]
+    rows += [("Teacher topics", len(trends)), ("Bank", f"{bank.get('fresh')} fresh / {bank.get('published')} published")]
+    telegram.notify(telegram.card("📈", "Daily insights", rows))
 
 
 def main() -> None:
@@ -289,7 +292,7 @@ def main() -> None:
             backup()
         except Exception as e:  # noqa: BLE001
             LOG.error("Backup failed: %s", e)
-            telegram.notify(f"⚠️ Backup failed: {e}")
+            telegram.notify(telegram.card("⚠️", "Backup fail hua", [("Error", str(e)[:500])]))
         insights()
     elif cmd == "backup":
         backup()
