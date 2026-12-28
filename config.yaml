@@ -70,6 +70,7 @@ tts:
 
 telegram:
   chat_id: "8820031174"
+  report_email: "esai.ssc@proton.me"
 
 # Famous SSC teachers tracked every night: their latest video topics feed tomorrow's research.
 teachers:

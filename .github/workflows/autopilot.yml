@@ -8,12 +8,14 @@ on:
     - cron: "30 11 * * *"   # 17:00 IST  Mock Test (real exam pattern)
     - cron: "30 13 * * *"   # 19:00 IST  Short
     - cron: "30 18 * * *"   # 00:00 IST  Insights (teacher tracking + self-upgrade)
+    - cron: "30 3 * * 1"    # Mon 09:00 IST  Weekly report on Telegram
+    - cron: "30 3 * * 1"    # Mon 09:00 IST  Weekly report on Telegram
   workflow_dispatch:
     inputs:
       kind:
         description: "What to run"
         type: choice
-        options: [short, long, insights, backup, stats]
+        options: [short, long, insights, weekly, backup, stats]
         default: short
 
 # one run at a time so state commits never clash
@@ -45,6 +47,7 @@ jobs:
             case "${{ github.event.schedule }}" in
               "30 11 * * *") KIND=long ;;
               "30 18 * * *") KIND=insights ;;
+              "30 3 * * 1") KIND=weekly ;;
               *) KIND=short ;;
             esac
           fi

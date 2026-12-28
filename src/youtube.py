@@ -70,9 +70,17 @@ def recent_stats(limit: int = 30) -> list[dict]:
     vids = yt.videos().list(part="snippet,statistics", id=",".join(ids)).execute()
     return [
         {"id": v["id"], "title": v["snippet"]["title"], "tags": v["snippet"].get("tags", []),
-         "views": int(v["statistics"].get("viewCount", 0)), "likes": int(v["statistics"].get("likeCount", 0))}
+         "published": v["snippet"].get("publishedAt", ""),
+         "views": int(v["statistics"].get("viewCount", 0)), "likes": int(v["statistics"].get("likeCount", 0)),
+         "comments": int(v["statistics"].get("commentCount", 0))}
         for v in vids.get("items", [])
     ]
+
+
+def channel_stats() -> dict:
+    """Subscribers, total views and video count of the channel."""
+    st = _client().channels().list(part="statistics", mine=True).execute()["items"][0]["statistics"]
+    return {k: int(st.get(k, 0)) for k in ("subscriberCount", "viewCount", "videoCount")}
 
 
 def add_to_playlist(video_id: str, title: str, description: str, cache: dict) -> None:

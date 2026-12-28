@@ -3,6 +3,7 @@
   python -m src.main short      # one-question Short (vertical)
   python -m src.main long       # real exam-pattern mock test (horizontal)
   python -m src.main insights   # self-upgrade: send channel performance to research worker
+  python -m src.main weekly     # Monday report on Telegram
   python -m src.main backup     # save the question bank into data/backup/
   python -m src.main stats      # print question-bank health
 """
@@ -283,6 +284,33 @@ def insights() -> None:
     telegram.notify(telegram.card("📈", "Daily insights", rows))
 
 
+def weekly() -> None:
+    """Monday report on Telegram: last 7 days of uploads, views, best video, channel and bank totals."""
+    from datetime import datetime, timedelta, timezone
+
+    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+    week = [v for v in youtube.recent_stats(50) if v["published"] >= since]
+    ch = youtube.channel_stats()
+    bank = questions.stats()
+    subjects = ", ".join(f"{b['subject']} {b['fresh']}" for b in bank.get("bySubject", []))
+    rows = [
+        ("Account", config.settings()["telegram"].get("report_email", "")),
+        ("Is hafte videos", len(week)),
+        ("Is hafte views", sum(v["views"] for v in week)),
+        ("Likes / comments", f"{sum(v['likes'] for v in week)} / {sum(v['comments'] for v in week)}"),
+        ("Subscribers", ch["subscriberCount"]),
+        ("Channel total views", ch["viewCount"]),
+        ("Bank", f"{bank.get('fresh')} fresh / {bank.get('published')} published"),
+        ("Fresh by subject", subjects),
+    ]
+    best = max(week, key=lambda v: v["views"], default=None)
+    if best:
+        rows.append(("Best video", f"{best['title']} ({best['views']} views)"))
+    telegram.notify(telegram.card("🗓", "Weekly report", rows,
+                                  link=f"https://youtu.be/{best['id']}" if best else None,
+                                  note="Har Monday subah 9 baje automatic."))
+
+
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd in ("short", "long"):
@@ -294,6 +322,8 @@ def main() -> None:
             LOG.error("Backup failed: %s", e)
             telegram.notify(telegram.card("⚠️", "Backup fail hua", [("Error", str(e)[:500])]))
         insights()
+    elif cmd == "weekly":
+        weekly()
     elif cmd == "backup":
         backup()
     elif cmd == "stats":
