@@ -79,6 +79,24 @@ SEO_KEYWORDS = ("ssc cgl, ssc chsl, ssc mts, ssc gd, ssc practice set, ssc mock 
                 "एसएससी, एसएससी प्रैक्टिस सेट, एसएससी जीके, एसएससी गणित, रीजनिंग")
 
 
+# Rotated per video so titles and endings never repeat word-for-word.
+SHORT_TITLES = [
+    "{s} का ज़रूरी सवाल #{n} 🎯 | {e} Special | SSC #shorts",
+    "क्या आप 10 सेकंड में बता सकते हैं? {s} #{n} | {e} #shorts",
+    "{e} में आ सकता है ये {s} प्रश्न! #{n} ⚡ #shorts",
+    "{s} Quick Quiz #{n} 🧠 | {e} 2026-27 तैयारी #shorts",
+    "90% छात्र यहाँ गलती करते हैं 😮 {s} #{n} | {e} #shorts",
+    "रोज़ का एक सवाल #{n} | {s} | {e} Practice #shorts",
+]
+SHORT_OUTROS = [
+    "ऐसे ही रोज़ के प्रश्नों के लिए चैनल को सब्सक्राइब करें।",
+    "सही जवाब दिया? कमेंट में बताइए, और कल फिर मिलते हैं।",
+    "अपने दोस्त को भेजिए जो SSC की तैयारी कर रहा है।",
+    "रोज़ एक सवाल, और परीक्षा में पक्का फायदा। सब्सक्राइब करें।",
+    "आपका जवाब क्या था? नीचे लिखिए, हम पढ़ते हैं।",
+]
+
+
 def _seo(f: dict) -> str:
     tag = f["label"].replace(" ", "")
     return (f"\n\n🔎 Keywords: {SEO_KEYWORDS}, {f['label'].lower()} preparation\n\n"
@@ -96,12 +114,13 @@ def make_short(work: Path, fx: dict, f: dict) -> tuple[Path, dict, list[dict], N
     qs = questions.reserve(cfg["questions"])
     q = qs[0]
     n = _state()["short"] + 1
-    outro = "ऐसे ही रोज़ के प्रश्नों के लिए चैनल को सब्सक्राइब करें।"
+    render.set_theme(n)
+    outro = SHORT_OUTROS[n % len(SHORT_OUTROS)]
     segs = _question_segments(q, "short", f"#{n}", None, cfg["think_seconds"], work, "s", fx, outro)
     out = video.build(segs, work / "short.mp4", work, render.SIZES["short"], fx["music"])
     subj = q.get("subject", "GK")
     meta = {
-        "title": f"{SUBJECT_HI.get(subj, subj)} का ज़रूरी सवाल #{n} 🎯 | {f['label']} Special | SSC #shorts",
+        "title": SHORT_TITLES[n % len(SHORT_TITLES)].format(s=SUBJECT_HI.get(subj, subj), n=n, e=f["label"]),
         "description": (
             f"{q['question']}\n\nA) {q['options'][0]}\nB) {q['options'][1]}\nC) {q['options'][2]}\nD) {q['options'][3]}\n\n"
             f"✅ उत्तर: ({'ABCD'[q['answer']]}) {q['options'][q['answer']]}\n\n"
@@ -149,6 +168,7 @@ def make_long(work: Path, fx: dict, f: dict) -> tuple[Path, dict, list[dict], Pa
     exam, pattern, qs, plan, full = _pick_mock(f)
     count = len(qs)
     n = _state()["long"] + 1
+    render.set_theme(n + 3)
     label = pattern["label"]
     kind_hi = "फुल मॉक टेस्ट" if full else "मिनी मॉक टेस्ट"
     kind_en = "Full Mock Test" if full else "Mini Mock Test"

@@ -39,7 +39,9 @@ def upload(path: Path, title: str, description: str, tags: list[str], privacy: s
             "defaultLanguage": "hi",
             "defaultAudioLanguage": "hi",
         },
-        "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": cfg["made_for_kids"]},
+        "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": cfg["made_for_kids"],
+                   # honest AI disclosure (AI voice + generated slides) keeps the channel policy-safe
+                   "containsSyntheticMedia": cfg.get("synthetic_disclosure", True)},
     }
     media = MediaFileUpload(str(path), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
     request = yt.videos().insert(part="snippet,status", body=body, media_body=media)

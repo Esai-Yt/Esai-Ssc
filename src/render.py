@@ -28,6 +28,24 @@ LETTERS = "ABCD"
 
 SIZES = {"short": (1080, 1920), "long": (1920, 1080)}
 
+# Rotating looks so every video is visually distinct (top, bottom, glow A, glow B, accent).
+THEMES = [
+    ((10, 16, 38), (24, 12, 48), (255, 140, 0), (88, 80, 236), (255, 186, 59)),     # navy + saffron
+    ((6, 28, 32), (8, 44, 40), (16, 185, 129), (14, 116, 144), (110, 231, 183)),    # teal + mint
+    ((30, 8, 24), (52, 10, 30), (244, 63, 94), (168, 85, 247), (253, 164, 175)),    # wine + rose
+    ((12, 12, 14), (28, 24, 18), (234, 179, 8), (120, 113, 108), (250, 204, 21)),   # charcoal + gold
+    ((8, 20, 48), (10, 36, 72), (56, 189, 248), (99, 102, 241), (125, 211, 252)),   # ocean + sky
+    ((22, 10, 44), (40, 12, 60), (217, 70, 239), (59, 130, 246), (240, 171, 252)),  # violet + neon
+]
+GLOW_A, GLOW_B = THEMES[0][2], THEMES[0][3]
+
+
+def set_theme(seed: int) -> None:
+    """Pick the look for this video (rotates with the video counter)."""
+    global BG_TOP, BG_BOTTOM, GLOW_A, GLOW_B, GOLD
+    BG_TOP, BG_BOTTOM, GLOW_A, GLOW_B, GOLD = THEMES[seed % len(THEMES)]
+    _background.cache_clear()
+
 
 @lru_cache(maxsize=64)
 def font(size: int, weight: str = "Bold") -> ImageFont.FreeTypeFont:
@@ -47,8 +65,8 @@ def _background(kind: str) -> Image.Image:
     # soft glow blobs for depth
     glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     g = ImageDraw.Draw(glow)
-    g.ellipse((-w * 0.3, -h * 0.15, w * 0.6, h * 0.35), fill=(255, 140, 0, 55))
-    g.ellipse((w * 0.5, h * 0.65, w * 1.3, h * 1.2), fill=(88, 80, 236, 70))
+    g.ellipse((-w * 0.3, -h * 0.15, w * 0.6, h * 0.35), fill=(*GLOW_A, 55))
+    g.ellipse((w * 0.5, h * 0.65, w * 1.3, h * 1.2), fill=(*GLOW_B, 70))
     glow = glow.filter(ImageFilter.GaussianBlur(min(w, h) // 6))
     return Image.alpha_composite(img.convert("RGBA"), glow)
 
