@@ -9,7 +9,6 @@ on:
     - cron: "30 13 * * *"   # 19:00 IST  Short
     - cron: "30 18 * * *"   # 00:00 IST  Insights (teacher tracking + self-upgrade)
     - cron: "30 3 * * 1"    # Mon 09:00 IST  Weekly report on Telegram
-    - cron: "30 3 * * 1"    # Mon 09:00 IST  Weekly report on Telegram
   workflow_dispatch:
     inputs:
       kind:
